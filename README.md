@@ -59,7 +59,7 @@ El último bloque contiene el valor -1, indicando el final de la cadena.
 
 **3. Asignación indexada**
 
-Cada archivo utiliza un bloque adicional como bloque índice. Este contiene las direcciones físicas de los bloques de datos del archivo.
+Cada archivo utiliza un bloque adicional como bloque índice. Este se reserva como ocupado en el disco y contiene las direcciones físicas de los bloques de datos mediante una tabla auxiliar en memoria.
 
 Para acceder a un dato se consulta primero el bloque índice y luego el bloque de datos.
 
@@ -71,6 +71,7 @@ Para acceder a un dato se consulta primero el bloque índice y luego el bloque d
 - Durante el mantenimiento se elimina un archivo aleatorio y se accede a una posición lógica aleatoria de otro archivo.
 - Se informa la ubicación física del bloque y la cantidad de accesos realizados.
 - Se calcula la fragmentación externa del disco.
+- La fragmentación externa solamente impide nuevas asignaciones cuando se utiliza el mecanismo contiguo.
 - La simulación termina cuando no existe espacio suficiente para crear otro archivo o cuando la fragmentación externa impide una asignación contigua.
 
 ### Estadísticas finales
