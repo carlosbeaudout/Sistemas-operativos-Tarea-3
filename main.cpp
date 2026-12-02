@@ -91,11 +91,17 @@ Archivo crearArchivo(int id, long long tamañoMinimoKB, long long tamañoMaximoK
     return nuevo;
 }
 
-bool asignarBloques(vector<int> &disco, Archivo &archivo, int mecanismo, long long tamañoBloqueKB){
+int contarBloquesLibres(const vector<int> &disco);
+
+bool asignarBloques(vector<int> &disco, Archivo &archivo, int mecanismo, long long tamañoBloqueKB) {
     long long necesarios = archivo.bloquesNecesarios;
 
-    if (mecanismo == 3) {
+    if (necesarios <= 0) {
+        return false;
+    }
 
+    // En asignacion indexada, el bloque indice guarda direcciones de 4 bytes.
+    if (mecanismo == 3) {
         long double capacidadIndice =
             static_cast<long double>(tamañoBloqueKB) * 256.0L;
 
@@ -104,92 +110,86 @@ bool asignarBloques(vector<int> &disco, Archivo &archivo, int mecanismo, long lo
         }
     }
 
+    // Asignacion contigua: buscar primero un tramo libre completo.
     if (mecanismo == 1) {
+        long long inicio = -1;
+        long long consecutivos = 0;
 
-        for (int inicio = 0; inicio < static_cast<int>(disco.size()); inicio++) {
+        for (size_t i = 0; i < disco.size(); i++) {
+            if (disco[i] == -1) {
+                consecutivos++;
 
-            if (static_cast<long long>(inicio) + necesarios > static_cast<long long>(disco.size())) {
-                break;
-            }
-
-            bool disponibles = true;
-
-            for (long long i = 0; i < necesarios; i++) {
-                if (disco[inicio + static_cast<int>(i)] != -1) {
-                    disponibles = false;
+                if (consecutivos == necesarios) {
+                    inicio = static_cast<long long>(i) - necesarios + 1;
                     break;
                 }
-            }
-
-            if (disponibles) {
-
-                for (long long i = 0; i < necesarios; i++) {
-                    int posicion = inicio + static_cast<int>(i);
-
-                    disco[posicion] = archivo.id;
-                    archivo.bloques.push_back(posicion);
-                }
-
-                return true;
+            } else {
+                consecutivos = 0;
             }
         }
 
-        return false;
-    }
-
-    int libres = 0;
-
-    for (int bloque : disco) {
-        if (bloque == -1) {
-            libres++;
+        if (inicio == -1) {
+            return false;
         }
+
+        // Solo se modifica el disco despues de encontrar todo el espacio.
+        for (long long i = 0; i < necesarios; i++) {
+            int posicion = static_cast<int>(inicio + i);
+            disco[posicion] = archivo.id;
+            archivo.bloques.push_back(posicion);
+        }
+
+        return true;
     }
+
+    // Para enlazada e indexada, primero reunir todos los bloques necesarios.
+    int libres = contarBloquesLibres(disco);
+    long long bloquesAReservar = necesarios;
 
     if (mecanismo == 3) {
-
-        if (static_cast<long long>(libres) < necesarios + 1) {
-            return false;
-        }
-
-        for (int i = 0; i < static_cast<int>(disco.size()); i++) {
-            if (disco[i] == -1) {
-                disco[i] = archivo.id;
-                archivo.bloqueIndice = i;
-                break;
-            }
-        }
-    }
-    else {
-
-        if (libres < necesarios) {
-            return false;
-        }
+        bloquesAReservar++; // Un bloque adicional para la tabla de indices.
     }
 
-    for (int i = 0;
-         i < static_cast<int>(disco.size()) && necesarios > 0;
-         i++) {
-
-        if (disco[i] == -1) {
-            disco[i] = archivo.id;
-            archivo.bloques.push_back(i);
-            necesarios--;
-        }
-    }
-
-    if (necesarios != 0) {
+    if (static_cast<long long>(libres) < bloquesAReservar) {
         return false;
+    }
+
+    vector<int> posicionesLibres;
+    posicionesLibres.reserve(static_cast<size_t>(bloquesAReservar));
+
+    for (size_t i = 0; i < disco.size() &&
+         static_cast<long long>(posicionesLibres.size()) < bloquesAReservar; i++) {
+        if (disco[i] == -1) {
+            posicionesLibres.push_back(static_cast<int>(i));
+        }
+    }
+
+    // Comprobacion preventiva: no dejar bloques ocupados si algo no calza.
+    if (static_cast<long long>(posicionesLibres.size()) != bloquesAReservar) {
+        return false;
+    }
+
+    size_t inicioDatos = 0;
+
+    if (mecanismo == 3) {
+        archivo.bloqueIndice = posicionesLibres[0];
+        inicioDatos = 1;
+    }
+
+    // Confirmar la reserva una vez reunidos todos los bloques.
+    for (int posicion : posicionesLibres) {
+        disco[posicion] = archivo.id;
+    }
+
+    for (size_t i = inicioDatos; i < posicionesLibres.size(); i++) {
+        archivo.bloques.push_back(posicionesLibres[i]);
     }
 
     if (mecanismo == 2) {
-
         for (size_t i = 0; i < archivo.bloques.size(); i++) {
-
             if (i + 1 < archivo.bloques.size()) {
                 archivo.siguienteBloque.push_back(archivo.bloques[i + 1]);
-            }
-            else {
-
+            } else {
                 archivo.siguienteBloque.push_back(-1);
             }
         }
